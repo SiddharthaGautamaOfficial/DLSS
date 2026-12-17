@@ -7,6 +7,8 @@
 #include "Engine/Content/JsonAsset.h"
 #include "Engine/Graphics/RenderTask.h"
 #include "Engine/Profiler/ProfilerCPU.h"
+#include <cmath>
+#include <limits>
 
 IMPLEMENT_GAME_SETTINGS_GETTER(DLSSSettings, "DLSS");
 
@@ -32,14 +34,44 @@ DLSSSupport DLSS::GetSupport() const
 
 void DLSS::ApplyRecommendedSettings(DLSSQuality quality)
 {
+    TryApplyRecommendedSettings(quality);
+}
+
+bool DLSS::TryApplyRecommendedSettings(DLSSQuality quality)
+{
     auto task = MainRenderTask::Instance;
     if (!task)
-        return;
-    DLSSRecommendedSettings settings;
-    const Float2 outputSize = task->GetOutputViewport().Size;
+        return false;
+
+    const Float2 viewportSize = task->GetOutputViewport().Size;
+    const float maxDimension = static_cast<float>(std::numeric_limits<int32>::max());
+    if (!std::isfinite(viewportSize.X) || !std::isfinite(viewportSize.Y) ||
+        viewportSize.X <= 0.0f || viewportSize.Y <= 0.0f ||
+        viewportSize.X > maxDimension || viewportSize.Y > maxDimension)
+        return false;
+
+    Int2 outputSize;
+    outputSize.X = static_cast<int32>(viewportSize.X);
+    outputSize.Y = static_cast<int32>(viewportSize.Y);
+    if (outputSize.X <= 0 || outputSize.Y <= 0)
+        return false;
+
+    DLSSRecommendedSettings settings = {};
     QueryRecommendedSettings(outputSize, settings, quality);
-    task->RenderingPercentage = Math::Min((float)settings.ResolutionOptimal.X / outputSize.X, (float)settings.ResolutionOptimal.Y / outputSize.Y);
-    Sharpness = settings.Sharpness;
+    if (settings.ResolutionOptimal.X <= 0 || settings.ResolutionOptimal.Y <= 0 ||
+        settings.ResolutionOptimal.X > outputSize.X || settings.ResolutionOptimal.Y > outputSize.Y)
+        return false;
+
+    const float renderingPercentage = Math::Min(
+        static_cast<float>(settings.ResolutionOptimal.X) / static_cast<float>(outputSize.X),
+        static_cast<float>(settings.ResolutionOptimal.Y) / static_cast<float>(outputSize.Y));
+    if (!std::isfinite(renderingPercentage) || renderingPercentage <= 0.0f)
+        return false;
+
+    task->RenderingPercentage = renderingPercentage;
+    if (std::isfinite(settings.Sharpness))
+        Sharpness = settings.Sharpness;
+    return true;
 }
 
 void DLSS::QueryRecommendedSettings(const Int2& displaySize, DLSSRecommendedSettings& result, DLSSQuality quality)

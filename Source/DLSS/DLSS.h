@@ -47,6 +47,13 @@ public:
     API_FUNCTION() void ApplyRecommendedSettings(DLSSQuality quality = DLSSQuality::MAX);
 
     /// <summary>
+    /// Attempts to apply recommended settings when the output viewport has a valid size.
+    /// </summary>
+    /// <param name="quality">DLSS quality, MAX to use current setting.</param>
+    /// <returns>True when a valid render scale was applied.</returns>
+    API_FUNCTION() bool TryApplyRecommendedSettings(DLSSQuality quality = DLSSQuality::MAX);
+
+    /// <summary>
     /// Calculates the optimal settings for the rendering into the certain display resolution at given quality.
     /// </summary>
     /// <param name="displaySize">Display (output) resolution (in pixels).</param>
